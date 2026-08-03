@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AIプロンプトテンプレートライブラリ＆ビルダー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, sans-serif; }
+  .category-chip { cursor: pointer; transition: all 0.2s; }
+  .var-highlight { background: #fef3c7; color: #92400e; padding: 1px 4px; border-radius: 4px; font-weight: bold; }
+  textarea { resize: vertical; }
+  .copy-flash { animation: flash 0.5s; }
+  @keyframes flash { 0%{background:#d1fae5} 100%{background:white} }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+<div class="max-w-5xl mx-auto p-4">
+  <h1 class="text-3xl font-black text-center text-purple-800 mb-1 pt-4">AIプロンプト テンプレートライブラリ</h1>
+  <p class="text-center text-gray-500 mb-6 text-sm">{{変数}} でプレースホルダーを挿入 · カスタムテンプレートを作成</p>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Left: Template list -->
+    <div class="lg:col-span-1">
+      <div class="bg-white rounded-2xl shadow p-4 mb-4">
+        <h2 class="font-bold text-gray-700 mb-3">カテゴリ</h2>
+        <div class="flex flex-wrap gap-2" id="category-filters">
+          <button onclick="filterCat('')" id="cat-all" class="category-chip px-3 py-1 rounded-full text-sm font-bold bg-purple-600 text-white">すべて</button>
+          <button onclick="filterCat('Writing')" id="cat-Writing" class="category-chip px-3 py-1 rounded-full text-sm font-bold bg-gray-200 text-gray-700">✍️ Writing</button>
+          <button onclick="filterCat('Code')" id="cat-Code" class="category-chip px-3 py-1 rounded-full text-sm font-bold bg-gray-200 text-gray-700">💻 Code</button>
+          <button onclick="filterCat('Analysis')" id="cat-Analysis" class="category-chip px-3 py-1 rounded-full text-sm font-bold bg-gray-200 text-gray-700">🔍 Analysis</button>
+          <button onclick="filterCat('Creative')" id="cat-Creative" class="category-chip px-3 py-1 rounded-full text-sm font-bold bg-gray-200 text-gray-700">🎨 Creative</button>
+        </div>
+      </div>
+      <div class="bg-white rounded-2xl shadow p-4">
+        <div class="flex justify-between items-center mb-3">
+          <h2 class="font-bold text-gray-700">テンプレート一覧</h2>
+          <button onclick="openNewTemplate()" class="bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold px-3 py-1 rounded-full">+ 新規</button>
+        </div>
+        <div id="template-list" class="space-y-2 max-h-[60vh] overflow-y-auto pr-1"></div>
+      </div>
+    </div>
+
+    <!-- Right: Builder -->
+    <div class="lg:col-span-2 space-y-4">
+      <!-- Template editor (hidden by default) -->
+      <div id="editor-panel" class="bg-white rounded-2xl shadow p-6 hidden">
+        <h2 class="font-bold text-gray-700 mb-4" id="editor-title">新しいテンプレート</h2>
+        <div class="space-y-3">
+          <div><label class="text-sm font-semibold text-gray-600">タイトル</label>
+            <input id="ed-name" type="text" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm" placeholder="テンプレート名"></div>
+          <div><label class="text-sm font-semibold text-gray-600">カテゴリ</label>
+            <select id="ed-cat" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm">
+              <option value="Writing">Writing</option><option value="Code">Code</option>
+              <option value="Analysis">Analysis</option><option value="Creative">Creative</option>
+            </select></div>
+          <div><label class="text-sm font-semibold text-gray-600">テンプレート本文 <span class="text-purple-600 font-mono text-xs">{{変数名}}</span> で変数を挿入</label>
+            <textarea id="ed-body" rows="5" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm font-mono" placeholder="例: {{tone}}なトーンで{{topic}}について{{length}}文字のブログ記事を書いてください。"></textarea></div>
+          <div class="flex gap-2">
+            <button onclick="saveTemplate()" class="bg-purple-600 hover:bg-purple-700 text-white font-bold px-4 py-2 rounded-lg text-sm">保存</button>
+            <button onclick="cancelEditor()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold px-4 py-2 rounded-lg text-sm">キャンセル</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Builder panel -->
+      <div id="builder-panel" class="bg-white rounded-2xl shadow p-6">
+        <div id="no-select" class="text-center text-gray-400 py-12">
+          <div class="text-5xl mb-3">📋</div>
+          <p>テンプレートを選択してください</p>
+        </div>
+        <div id="builder-content" class="hidden">
+          <div class="flex justify-between items-start mb-4">
+            <div>
+              <h2 id="b-name" class="text-xl font-bold text-purple-800"></h2>
+              <span id="b-cat" class="text-xs font-bold px-2 py-1 rounded-full bg-purple-100 text-purple-700"></span>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="editCurrent()" class="text-xs bg-gray-100 hover:bg-gray-200 px-3 py-1 rounded-full text-gray-600">編集</button>
+              <button onclick="deleteCurrent()" class="text-xs bg-red-50 hover:bg-red-100 px-3 py-1 rounded-full text-red-500">削除</button>
+            </div>
+          </div>
+          <div class="bg-purple-50 rounded-xl p-4 mb-4 font-mono text-sm" id="b-template-display"></div>
+          <div id="var-inputs" class="space-y-3 mb-4"></div>
+          <div class="bg-gray-800 rounded-xl p-4 mb-4">
+            <p class="text-xs text-gray-400 mb-1">プレビュー（生成済みプロンプト）</p>
+            <p id="b-preview" class="text-green-300 text-sm font-mono whitespace-pre-wrap"></p>
+          </div>
+          <button onclick="copyPrompt()" id="copy-btn" class="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 rounded-xl text-sm transition-all">📋 クリップボードにコピー</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const BUILT_IN = [
+  { id:'b1', name:'ブログ記事', cat:'Writing', body:'{{tone}}なトーンで{{topic}}について{{length}}文字のブログ記事を書いてください。ターゲット読者は{{audience}}です。SEOキーワード: {{keyword}}' },
+  { id:'b2', name:'コードレビュー', cat:'Code', body:'以下の{{language}}コードをレビューしてください。\n\n```{{language}}\n{{code}}\n```\n\n確認観点: バグ・パフォーマンス・可読性・ベストプラクティス' },
+  { id:'b3', name:'リファクタリング', cat:'Code', body:'次の{{language}}コードを{{goal}}の目的でリファクタリングしてください。元の動作を維持し、変更理由を説明してください。\n\n{{code}}' },
+  { id:'b4', name:'競合分析', cat:'Analysis', body:'{{company}}と{{competitor}}の競合分析を行ってください。比較観点: 製品機能・価格・ターゲット市場・強み・弱み・市場シェア' },
+  { id:'b5', name:'短編小説', cat:'Creative', body:'ジャンル: {{genre}}\n主人公: {{protagonist}}\n舞台: {{setting}}\n\n上記の設定で{{length}}文字程度の短編小説を書いてください。テーマ: {{theme}}' },
+  { id:'b6', name:'メール作成', cat:'Writing', body:'{{recipient}}宛に{{purpose}}についての{{tone}}なビジネスメールを作成してください。署名: {{sender}}' },
+  { id:'b7', name:'バグ修正', cat:'Code', body:'以下のエラーが発生しています:\n\nエラー: {{error}}\n言語: {{language}}\nコード:\n{{code}}\n\n原因を特定して修正案を提示してください。' },
+  { id:'b8', name:'SWOT分析', cat:'Analysis', body:'{{subject}}についてSWOT分析を行ってください。\n- Strengths（強み）\n- Weaknesses（弱み）\n- Opportunities（機会）\n- Threats（脅威）' },
+  { id:'b9', name:'詩の作成', cat:'Creative', body:'テーマ「{{theme}}」で{{style}}の詩を書いてください。季語（{{season}}）を含め、{{lines}}行程度でまとめてください。' },
+  { id:'b10', name:'要約', cat:'Analysis', body:'以下のテキストを{{length}}文字以内で要約してください。重要ポイントを箇条書きでも示してください。\n\n{{text}}' },
+];
+
+let templates = [];
+let currentCat = '';
+let currentId = null;
+let editingId = null;
+
+function loadTemplates() {
+  const custom = JSON.parse(localStorage.getItem('prompt_templates') || '[]');
+  templates = [...BUILT_IN, ...custom];
+}
+
+function saveCustomTemplates() {
+  const custom = templates.filter(t => !t.id.startsWith('b'));
+  localStorage.setItem('prompt_templates', JSON.stringify(custom));
+}
+
+function filterCat(cat) {
+  currentCat = cat;
+  ['all','Writing','Code','Analysis','Creative'].forEach(c => {
+    const el = document.getElementById(`cat-${c}`);
+    if (el) el.className = `category-chip px-3 py-1 rounded-full text-sm font-bold ${(cat===c||(cat===''&&c==='all'))?'bg-purple-600 text-white':'bg-gray-200 text-gray-700'}`;
+  });
+  renderList();
+}
+
+function renderList() {
+  const list = document.getElementById('template-list');
+  const filtered = templates.filter(t => !currentCat || t.cat === currentCat);
+  const catColors = { Writing:'blue', Code:'green', Analysis:'orange', Creative:'pink' };
+  list.innerHTML = filtered.map(t => `
+    <button onclick="selectTemplate('${t.id}')" class="w-full text-left p-3 rounded-xl border-2 transition-all hover:border-purple-300 ${currentId===t.id?'border-purple-500 bg-purple-50':'border-transparent bg-gray-50'}">
+      <div class="font-semibold text-gray-800 text-sm">${t.name}</div>
+      <div class="text-xs text-gray-500 mt-1">${t.cat} ${!t.id.startsWith('b')?'· カスタム':''}</div>
+    </button>
+  `).join('') || '<p class="text-gray-400 text-sm text-center py-4">テンプレートなし</p>';
+}
+
+function getVars(body) {
+  const matches = body.match(/\{\{([^}]+)\}\}/g) || [];
+  return [...new Set(matches.map(m => m.slice(2,-2)))];
+}
+
+function selectTemplate(id) {
+  currentId = id;
+  const t = templates.find(x => x.id === id);
+  renderList();
+  document.getElementById('no-select').classList.add('hidden');
+  document.getElementById('builder-content').classList.remove('hidden');
+  document.getElementById('editor-panel').classList.add('hidden');
+  document.getElementById('b-name').textContent = t.name;
+  document.getElementById('b-cat').textContent = t.cat;
+  // Show template with highlighted vars
+  document.getElementById('b-template-display').innerHTML = t.body.replace(/\{\{([^}]+)\}\}/g, '<span class="var-highlight">{{$1}}</span>').replace(/\n/g,'<br>');
+  // Generate var inputs
+  const vars = getVars(t.body);
+  const varEl = document.getElementById('var-inputs');
+  if (!vars.length) { varEl.innerHTML = '<p class="text-gray-400 text-sm">変数なし（そのままコピーできます）</p>'; }
+  else {
+    varEl.innerHTML = vars.map(v => `
+      <div><label class="text-sm font-semibold text-gray-600">{{${v}}}</label>
+      <input type="text" id="var-${v}" oninput="updatePreview()" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm" placeholder="${v}を入力..."></div>
+    `).join('');
+  }
+  updatePreview();
+}
+
+function updatePreview() {
+  const t = templates.find(x => x.id === currentId);
+  if (!t) return;
+  let result = t.body;
+  const vars = getVars(t.body);
+  vars.forEach(v => {
+    const el = document.getElementById(`var-${v}`);
+    const val = el ? el.value || `{{${v}}}` : `{{${v}}}`;
+    result = result.replaceAll(`{{${v}}}`, val);
+  });
+  document.getElementById('b-preview').textContent = result;
+}
+
+async function copyPrompt() {
+  const text = document.getElementById('b-preview').textContent;
+  try {
+    await navigator.clipboard.writeText(text);
+    const btn = document.getElementById('copy-btn');
+    btn.textContent = '✅ コピーしました！';
+    btn.classList.add('bg-green-600');
+    setTimeout(() => { btn.textContent = '📋 クリップボードにコピー'; btn.classList.remove('bg-green-600'); }, 2000);
+  } catch(e) {
+    alert('コピーできませんでした。手動でコピーしてください。');
+  }
+}
+
+function openNewTemplate() {
+  editingId = null;
+  document.getElementById('editor-title').textContent = '新しいテンプレート';
+  document.getElementById('ed-name').value = '';
+  document.getElementById('ed-cat').value = 'Writing';
+  document.getElementById('ed-body').value = '';
+  document.getElementById('editor-panel').classList.remove('hidden');
+  document.getElementById('no-select').classList.remove('hidden');
+  document.getElementById('builder-content').classList.add('hidden');
+}
+
+function editCurrent() {
+  const t = templates.find(x => x.id === currentId);
+  if (!t) return;
+  editingId = t.id;
+  document.getElementById('editor-title').textContent = 'テンプレートを編集';
+  document.getElementById('ed-name').value = t.name;
+  document.getElementById('ed-cat').value = t.cat;
+  document.getElementById('ed-body').value = t.body;
+  document.getElementById('editor-panel').classList.remove('hidden');
+}
+
+function cancelEditor() {
+  document.getElementById('editor-panel').classList.add('hidden');
+}
+
+function saveTemplate() {
+  const name = document.getElementById('ed-name').value.trim();
+  const cat = document.getElementById('ed-cat').value;
+  const body = document.getElementById('ed-body').value.trim();
+  if (!name || !body) { alert('タイトルと本文を入力してください'); return; }
+  if (editingId && !editingId.startsWith('b')) {
+    const idx = templates.findIndex(t => t.id === editingId);
+    if (idx !== -1) templates[idx] = { ...templates[idx], name, cat, body };
+  } else {
+    const id = 'c' + Date.now();
+    templates.push({ id, name, cat, body });
+    currentId = id;
+  }
+  saveCustomTemplates();
+  document.getElementById('editor-panel').classList.add('hidden');
+  renderList();
+  if (currentId) selectTemplate(currentId);
+}
+
+function deleteCurrent() {
+  const t = templates.find(x => x.id === currentId);
+  if (!t) return;
+  if (t.id.startsWith('b')) { alert('組み込みテンプレートは削除できません'); return; }
+  if (!confirm(`「${t.name}」を削除しますか？`)) return;
+  templates = templates.filter(x => x.id !== currentId);
+  saveCustomTemplates();
+  currentId = null;
+  renderList();
+  document.getElementById('no-select').classList.remove('hidden');
+  document.getElementById('builder-content').classList.add('hidden');
+}
+
+loadTemplates();
+renderList();
+</script>
+</body>
+</html>
